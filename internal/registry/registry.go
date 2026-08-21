@@ -57,6 +57,23 @@ func (r *Registry) List() []TenantState {
 }
 
 func (r *Registry) UseQuota(id string, bytes int64) error {
+	if bytes < 0 {
+		return fmt.Errorf("negative quota use")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	tenant, ok := r.tenants[id]
+	if !ok {
+		return fmt.Errorf("tenant %s not found", id)
+	}
+	if !tenant.Enabled {
+		return fmt.Errorf("tenant %s is disabled", id)
+	}
+	if tenant.Quota < bytes {
+		return fmt.Errorf("tenant %s quota exceeded", id)
+	}
+	tenant.Quota -= bytes
+	r.tenants[id] = tenant
 	return nil
 }
 

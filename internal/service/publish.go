@@ -17,6 +17,12 @@ func (s *Service) Publish(ctx context.Context, event model.Event) (uint64, error
 	if !ok {
 		return 0, fmt.Errorf("topic %s not found", event.Topic)
 	}
+	if !s.registry.Enabled(string(topic.Tenant)) {
+		return 0, fmt.Errorf("tenant %s is disabled", topic.Tenant)
+	}
+	if err := s.registry.UseQuota(string(topic.Tenant), int64(len(event.Payload))); err != nil {
+		return 0, err
+	}
 	if int64(len(event.Payload)) > topic.MaxMessageBytes {
 		return 0, fmt.Errorf("event exceeds topic limit")
 	}
