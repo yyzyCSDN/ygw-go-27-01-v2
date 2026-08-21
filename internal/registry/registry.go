@@ -12,6 +12,7 @@ type TenantState struct {
 	ID      string
 	Enabled bool
 	Quota   int64
+	Used    int64
 }
 
 type Registry struct {
@@ -56,8 +57,53 @@ func (r *Registry) List() []TenantState {
 	return out
 }
 
+// UseQuota atomically reserves bytes against the tenant's quota. The reservation
+// only succeeds when the tenant exists, is enabled, and has at least bytes of
+// remaining quota; otherwise the tenant's usage is left untouched and an error
+// is returned so the caller can reject the event before it is persisted.
 func (r *Registry) UseQuota(id string, bytes int64) error {
+	if id == "" {
+		return fmt.Errorf("tenant is required")
+	}
+	if bytes < 0 {
+		return fmt.Errorf("invalid quota bytes")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	tenant, ok := r.tenants[id]
+	if !ok {
+		return fmt.Errorf("tenant %s not found", id)
+	}
+	if !tenant.Enabled {
+		return fmt.Errorf("tenant %s is disabled", id)
+	}
+	if tenant.Used+bytes > tenant.Quota {
+		return fmt.Errorf("tenant %s quota exceeded", id)
+	}
+	tenant.Used += bytes
+	r.tenants[id] = tenant
 	return nil
+}
+
+// ReleaseQuota returns previously reserved bytes to the tenant's quota pool. It
+// is used to roll back a reservation when the event that claimed the quota is
+// ultimately not persisted. It never grows usage past zero and silently no-ops
+// for an unknown tenant.
+func (r *Registry) ReleaseQuota(id string, bytes int64) {
+	if id == "" || bytes <= 0 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	tenant, ok := r.tenants[id]
+	if !ok {
+		return
+	}
+	tenant.Used -= bytes
+	if tenant.Used < 0 {
+		tenant.Used = 0
+	}
+	r.tenants[id] = tenant
 }
 
 var _ = model.TopicID("")

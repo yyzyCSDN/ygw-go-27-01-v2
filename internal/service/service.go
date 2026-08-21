@@ -56,6 +56,9 @@ func New(
 	if store == nil || topics == nil || log == nil || metrics == nil {
 		return nil, fmt.Errorf("service dependencies are required")
 	}
+	if registry == nil {
+		return nil, fmt.Errorf("registry is required")
+	}
 	if now == nil {
 		now = time.Now
 	}
