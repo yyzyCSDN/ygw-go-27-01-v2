@@ -99,7 +99,10 @@ func (l *Log) Wait(ctx context.Context, after uint64) ([]model.Event, error) {
 func (l *Log) Compact(before uint64) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for seq := uint64(1); seq <= before; seq++ {
+	// Remove only events strictly below the boundary; the event at `before`
+	// is retained so readers see a contiguous sequence across the compaction
+	// point instead of a gap.
+	for seq := uint64(1); seq < before; seq++ {
 		delete(l.events, seq)
 	}
 	return l.segments.CompactBefore(before)
