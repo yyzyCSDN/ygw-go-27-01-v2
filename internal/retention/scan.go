@@ -30,8 +30,22 @@ func (s *Scanner) Scan(plan Plan) ([]Expired, error) {
 	now := s.clock()
 	expired := make([]Expired, 0)
 	for _, partition := range s.partitions(plan.Topic) {
+		if partition.Bytes <= plan.KeepBytes {
+			continue
+		}
 		keepBelow := partition.TailSequence
-		if partition.Bytes > 0 {
+		for _, sequence := range s.segments(string(partition.ID)) {
+			if sequence <= keepBelow {
+				keepBelow = sequence - 1
+			}
+		}
+		if protected, ok := plan.ProtectedRefs[string(partition.ID)]; ok && protected > keepBelow {
+			keepBelow = protected
+		}
+		if keepBelow < partition.HeadSequence {
+			keepBelow = partition.HeadSequence
+		}
+		if keepBelow < partition.TailSequence {
 			expired = append(expired, Expired{Partition: string(partition.ID), KeepBelow: keepBelow, Reason: "bytes beyond retention"})
 		}
 	}
