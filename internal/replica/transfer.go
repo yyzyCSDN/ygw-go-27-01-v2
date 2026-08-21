@@ -28,13 +28,17 @@ func (r *Replicator) Send(ctx context.Context, peer string, batch Batch) error {
 	if peer == "" {
 		return fmt.Errorf("peer is required")
 	}
-	if err := r.table.Advance(peer, batch.To, batch.Generation); err != nil {
+	if err := Validate(batch); err != nil {
 		return err
+	}
+	current, ok := r.table.Get(peer)
+	if ok && current.Generation == batch.Generation && current.Sequence+1 != batch.From {
+		return fmt.Errorf("replication gap for %s: cursor=%d from=%d", peer, current.Sequence, batch.From)
 	}
 	if err := r.sink.Apply(ctx, Clone(batch)); err != nil {
 		return fmt.Errorf("apply replication batch: %w", err)
 	}
-	return nil
+	return r.table.Advance(peer, batch.To, batch.Generation)
 }
 
 func ReplicaLag(table *PeerTable, peer string, head uint64) (uint64, bool) {
@@ -43,7 +47,7 @@ func ReplicaLag(table *PeerTable, peer string, head uint64) (uint64, bool) {
 		return head, false
 	}
 	if state.Sequence >= head {
-		return head, true
+		return 0, true
 	}
 	return head - state.Sequence, true
 }

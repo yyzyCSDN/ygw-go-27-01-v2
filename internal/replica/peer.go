@@ -2,6 +2,7 @@ package replica
 
 import (
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -28,9 +29,15 @@ func (t *PeerTable) Advance(peer string, sequence, generation uint64) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	current, ok := t.peers[peer]
-	_ = current
-	_ = ok
-	t.peers[peer] = model.ReplicaState{Peer: peer, Generation: generation, Sequence: sequence}
+	if ok {
+		if current.Generation > generation {
+			return fmt.Errorf("generation regression for %s", peer)
+		}
+		if current.Generation == generation && current.Sequence > sequence {
+			return fmt.Errorf("sequence regression for %s", peer)
+		}
+	}
+	t.peers[peer] = model.ReplicaState{Peer: peer, Generation: generation, Sequence: sequence, UpdatedAt: t.clock()}
 	return nil
 }
 
@@ -48,5 +55,6 @@ func (t *PeerTable) List() []model.ReplicaState {
 	for _, state := range t.peers {
 		out = append(out, state)
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Peer < out[j].Peer })
 	return out
 }
