@@ -54,7 +54,7 @@ func (l *Log) Read(after uint64, limit int) []model.Event {
 		if !ok {
 			continue
 		}
-		out = append(out, event)
+		out = append(out, model.CloneEvent(event))
 		if limit > 0 && len(out) == limit {
 			break
 		}
@@ -71,7 +71,7 @@ func (l *Log) ReadPartition(partition string, after uint64, limit int) []model.E
 		if !ok || string(event.Partition) != partition {
 			continue
 		}
-		out = append(out, event)
+		out = append(out, model.CloneEvent(event))
 		if limit > 0 && len(out) == limit {
 			break
 		}
@@ -82,7 +82,7 @@ func (l *Log) ReadPartition(partition string, after uint64, limit int) []model.E
 func (l *Log) Wait(ctx context.Context, after uint64) ([]model.Event, error) {
 	for {
 		items := l.Read(after, 0)
-		if len(items) > 0 || l.Size() > 0 {
+		if len(items) > 0 {
 			return items, nil
 		}
 		l.mu.RLock()
@@ -99,7 +99,7 @@ func (l *Log) Wait(ctx context.Context, after uint64) ([]model.Event, error) {
 func (l *Log) Compact(before uint64) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for seq := uint64(1); seq <= before; seq++ {
+	for seq := uint64(1); seq < before; seq++ {
 		delete(l.events, seq)
 	}
 	return l.segments.CompactBefore(before)
