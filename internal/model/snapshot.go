@@ -29,6 +29,9 @@ func BuildSnapshot(topics []TopicConfig, partitions []Partition, offsets []Offse
 }
 
 func EncodeSnapshot(s Snapshot) ([]byte, error) {
+	if err := ValidateSnapshot(s); err != nil {
+		return nil, err
+	}
 	data, err := json.Marshal(s)
 	if err != nil {
 		return nil, fmt.Errorf("encode snapshot: %w", err)
@@ -56,11 +59,28 @@ func ValidateSnapshot(s Snapshot) error {
 		if topic.Name == "" {
 			return fmt.Errorf("snapshot contains topic without name")
 		}
+		if _, ok := seen["t:"+topic.Name]; ok {
+			return fmt.Errorf("duplicate topic %s", topic.Name)
+		}
 		seen["t:"+topic.Name] = struct{}{}
 	}
 	partitions := map[string]struct{}{}
 	for _, p := range s.Partitions {
+		if p.ID == "" {
+			return fmt.Errorf("snapshot contains partition without id")
+		}
+		if _, ok := seen["t:"+string(p.Topic)]; !ok {
+			return fmt.Errorf("partition %s references unknown topic %s", p.ID, p.Topic)
+		}
+		if _, ok := partitions[string(p.ID)]; ok {
+			return fmt.Errorf("duplicate partition %s", p.ID)
+		}
 		partitions[string(p.ID)] = struct{}{}
+	}
+	for _, offset := range s.Offsets {
+		if _, ok := partitions[string(offset.Partition)]; !ok {
+			return fmt.Errorf("offset for group %s references unknown partition %s", offset.Group, offset.Partition)
+		}
 	}
 	return nil
 }

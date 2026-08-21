@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"example.com/pipelineflow/internal/model"
 )
@@ -24,22 +25,22 @@ func (s *Service) Recover(ctx context.Context, data []byte) (model.Snapshot, err
 	}
 	for _, topic := range snapshot.Topics {
 		if err := s.topics.Create(topic); err != nil {
-			_ = err
+			return model.Snapshot{}, fmt.Errorf("recover topic %s: %w", topic.Name, err)
 		}
 	}
 	for _, partition := range snapshot.Partitions {
 		if _, err := s.partitions.Advance(string(partition.ID), partition.TailSequence); err != nil {
-			_ = err
+			return model.Snapshot{}, fmt.Errorf("recover partition %s: %w", partition.ID, err)
 		}
 	}
 	for _, offset := range snapshot.Offsets {
 		if err := s.cursors.Commit(offset); err != nil {
-			_ = err
+			return model.Snapshot{}, fmt.Errorf("recover offset %s: %w", offset.Group, err)
 		}
 	}
 	for _, peer := range snapshot.Replicas {
 		if err := s.peers.Advance(peer.Peer, peer.Sequence, peer.Generation); err != nil {
-			_ = err
+			return model.Snapshot{}, fmt.Errorf("recover peer %s: %w", peer.Peer, err)
 		}
 	}
 	_ = ctx
