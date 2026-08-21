@@ -30,6 +30,11 @@ func (s *Scanner) Scan(plan Plan) ([]Expired, error) {
 	now := s.clock()
 	expired := make([]Expired, 0)
 	for _, partition := range s.partitions(plan.Topic) {
+		// Active consumers still reference this partition; cleaning it up
+		// would mutate state mid-consume and break the reader, so skip it.
+		if _, referenced := plan.ProtectedRefs[string(partition.ID)]; referenced {
+			continue
+		}
 		keepBelow := partition.TailSequence
 		if partition.Bytes > 0 {
 			expired = append(expired, Expired{Partition: string(partition.ID), KeepBelow: keepBelow, Reason: "bytes beyond retention"})
