@@ -28,11 +28,29 @@ func (r *Replicator) Send(ctx context.Context, peer string, batch Batch) error {
 	if peer == "" {
 		return fmt.Errorf("peer is required")
 	}
-	if err := r.table.Advance(peer, batch.To, batch.Generation); err != nil {
+	// Validate internal batch consistency first: contiguous entries matching the
+	// declared [From,To] range, non-empty keys/payloads. This catches a batch
+	// that is itself gapped before we even look at the cursor.
+	if err := Validate(batch); err != nil {
+		return fmt.Errorf("validate replication batch: %w", err)
+	}
+	// Guard continuity and generation BEFORE applying the batch. This catches
+	// gaps (batch.From must be exactly the next expected sequence) and stale
+	// generations without ever touching the cursor or the sink.
+	if err := r.table.ExpectNext(peer, batch.From, batch.Generation); err != nil {
 		return err
 	}
+	// Apply the sink first; only on success do we commit the cursor. A failed
+	// sink leaves the cursor untouched so the next attempt replays the same
+	// range instead of skipping it.
 	if err := r.sink.Apply(ctx, Clone(batch)); err != nil {
 		return fmt.Errorf("apply replication batch: %w", err)
+	}
+	if err := r.table.Commit(peer, batch.From, batch.To, batch.Generation); err != nil {
+		// The sink succeeded but the cursor commit failed (e.g. a concurrent
+		// commit raced ahead between ExpectNext and Commit). Surface it so the
+		// operator can reconcile, rather than silently dropping the batch.
+		return fmt.Errorf("commit peer cursor after apply: %w", err)
 	}
 	return nil
 }
