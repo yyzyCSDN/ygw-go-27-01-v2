@@ -37,6 +37,9 @@ func (b *GroupBook) Register(group, topic, member string) error {
 	if !ok {
 		existing = Group{Name: group, Topic: topic, Members: make(map[string]string), CreatedAt: b.clock()}
 	}
+	if existing.Topic != topic {
+		return fmt.Errorf("group %s already bound to topic %s", group, existing.Topic)
+	}
 	existing.Members[member] = b.clock().UTC().Format(time.RFC3339)
 	b.groups[group] = existing
 	return nil
@@ -60,7 +63,12 @@ func (b *GroupBook) Get(group string) (Group, bool) {
 	if !ok {
 		return Group{}, false
 	}
-	return g, true
+	out := g
+	out.Members = make(map[string]string, len(g.Members))
+	for k, v := range g.Members {
+		out.Members[k] = v
+	}
+	return out, true
 }
 
 func (b *GroupBook) List() []Group {
@@ -68,7 +76,12 @@ func (b *GroupBook) List() []Group {
 	defer b.mu.RUnlock()
 	out := make([]Group, 0, len(b.groups))
 	for _, g := range b.groups {
-		out = append(out, g)
+		copy := g
+		copy.Members = make(map[string]string, len(g.Members))
+		for k, v := range g.Members {
+			copy.Members[k] = v
+		}
+		out = append(out, copy)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

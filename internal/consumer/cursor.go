@@ -26,6 +26,10 @@ func (b *CursorBook) Commit(offset model.Offset) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	current, ok := b.offsets[b.key(offset.Group, string(offset.Partition))]
+	if ok && offset.Sequence < current.Sequence {
+		return fmt.Errorf("offset regression for %s on %s", offset.Group, offset.Partition)
+	}
 	b.offsets[b.key(offset.Group, string(offset.Partition))] = offset
 	return nil
 }
@@ -54,14 +58,14 @@ func (b *CursorBook) Lag(group string, head map[string]uint64) map[string]uint64
 	for partition, h := range head {
 		offset, ok := b.offsets[b.key(group, partition)]
 		if !ok {
-			out[partition] = h + 1
+			out[partition] = h
 			continue
 		}
 		if offset.Sequence >= h {
 			out[partition] = 0
 			continue
 		}
-		out[partition] = h - offset.Sequence + 1
+		out[partition] = h - offset.Sequence
 	}
 	return out
 }
