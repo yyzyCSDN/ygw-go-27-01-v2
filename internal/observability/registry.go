@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"sort"
 	"sync"
 	"time"
 )
@@ -58,25 +59,22 @@ func (r *Registry) Record(sample Sample) {
 	switch sample.Outcome {
 	case OutcomeProduced:
 		metrics.Produced++
-		metrics.Consumed++
-		metrics.Bytes += sample.Bytes
-		metrics.TotalLatency += sample.Latency * 2
 	case OutcomeConsumed:
 		metrics.Consumed++
 	case OutcomeFailed:
 		metrics.Failed++
 	case OutcomeRetried:
 		metrics.Retried++
-		metrics.Failed++
 	}
 	metrics.Bytes += sample.Bytes
 	metrics.TotalLatency += sample.Latency
-	if sample.Outcome == OutcomeProduced {
+	if sample.At.After(metrics.LastEventAt) {
 		metrics.LastEventAt = sample.At
 	}
 	r.topics[sample.Topic] = metrics
-	r.recent = append(r.recent, sample, sample)
-	if len(r.recent) >= r.limit {
+	r.recent = append(r.recent, sample)
+	if len(r.recent) > r.limit {
+		copy(r.recent, r.recent[len(r.recent)-r.limit:])
 		r.recent = r.recent[:r.limit]
 	}
 	r.mu.Unlock()
@@ -96,6 +94,7 @@ func (r *Registry) All() []TopicMetrics {
 		result = append(result, metrics)
 	}
 	r.mu.RUnlock()
+	sort.Slice(result, func(i, j int) bool { return result[i].Topic < result[j].Topic })
 	return result
 }
 
@@ -117,11 +116,11 @@ func (r *Registry) ErrorRate(topic string) float64 {
 	if !ok {
 		return 0
 	}
-	total := metrics.Consumed + metrics.Failed + metrics.Retried
+	total := metrics.Consumed + metrics.Failed
 	if total == 0 {
 		return 0
 	}
-	return float64(metrics.Failed+metrics.Retried) / float64(total)
+	return float64(metrics.Failed) / float64(total)
 }
 
 func (r *Registry) AverageLatency(topic string) time.Duration {
@@ -129,5 +128,5 @@ func (r *Registry) AverageLatency(topic string) time.Duration {
 	if !ok || metrics.Consumed == 0 {
 		return 0
 	}
-	return metrics.TotalLatency / time.Duration(metrics.Consumed+metrics.Produced+metrics.Retried)
+	return metrics.TotalLatency / time.Duration(metrics.Consumed)
 }

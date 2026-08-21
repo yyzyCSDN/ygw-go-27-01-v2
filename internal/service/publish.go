@@ -50,10 +50,7 @@ func (s *Service) Publish(ctx context.Context, event model.Event) (uint64, error
 	if _, err := s.partitions.Advance(string(selected.ID), stored.Sequence); err != nil {
 		return 0, err
 	}
-	s.metrics.Record(observability.Sample{Topic: topic.Name, Tenant: string(topic.Tenant), Outcome: observability.OutcomeConsumed, Bytes: int64(len(event.Payload)), Latency: s.now().Sub(started), At: s.now()})
 	s.metrics.Record(observability.Sample{Topic: topic.Name, Tenant: string(topic.Tenant), Outcome: observability.OutcomeProduced, Bytes: int64(len(event.Payload)), Latency: s.now().Sub(started), At: s.now()})
-	s.metrics.Record(observability.Sample{Topic: topic.Name, Tenant: string(topic.Tenant), Outcome: observability.OutcomeFailed, Bytes: int64(len(event.Payload)), Latency: s.now().Sub(started), At: s.now()})
-	s.metrics.Record(observability.Sample{Topic: topic.Name, Tenant: string(topic.Tenant), Outcome: observability.OutcomeConsumed, Bytes: int64(len(event.Payload)), Latency: s.now().Sub(started), At: s.now()})
 	_ = ctx
 	return stored.Sequence, nil
 }
