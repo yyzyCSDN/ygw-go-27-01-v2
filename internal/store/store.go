@@ -59,7 +59,7 @@ func (s *Store) PutPartition(p model.Partition) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.partitions[string(p.ID)] = p
+	s.partitions[string(p.ID)] = model.ClonePartition(p)
 	return nil
 }
 
@@ -67,7 +67,7 @@ func (s *Store) GetPartition(id string) (model.Partition, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	p, ok := s.partitions[id]
-	return p, ok
+	return model.ClonePartition(p), ok
 }
 
 func (s *Store) PartitionsForTopic(topic string) []model.Partition {
@@ -76,7 +76,7 @@ func (s *Store) PartitionsForTopic(topic string) []model.Partition {
 	out := make([]model.Partition, 0)
 	for _, p := range s.partitions {
 		if string(p.Topic) == topic {
-			out = append(out, p)
+			out = append(out, model.ClonePartition(p))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Index < out[j].Index })
