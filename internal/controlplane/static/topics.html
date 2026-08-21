@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>主题 - PipelineFlow</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header><h1>主题</h1><nav>
+    <a href="/console/">总览</a>
+    <a href="/console/topics">主题</a>
+    <a href="/console/consumers">消费者</a>
+    <a href="/console/brokers">节点</a>
+  </nav></header>
+  <main>
+    <form id="create-topic">
+      <input name="name" placeholder="主题名" required>
+      <input name="partitions" type="number" value="3" min="1">
+      <input name="replication" type="number" value="2" min="1">
+      <button type="submit">创建主题</button>
+    </form>
+    <table id="topic-table"></table>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
