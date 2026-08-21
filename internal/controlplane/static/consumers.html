@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>消费者 - PipelineFlow</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header><h1>消费者</h1><nav>
+    <a href="/console/">总览</a>
+    <a href="/console/topics">主题</a>
+    <a href="/console/consumers">消费者</a>
+    <a href="/console/brokers">节点</a>
+  </nav></header>
+  <main>
+    <form id="register-consumer">
+      <input name="group" placeholder="消费组" required>
+      <input name="topic" placeholder="主题" required>
+      <input name="member" placeholder="成员" required>
+      <button type="submit">注册</button>
+    </form>
+    <table id="consumer-table"></table>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
